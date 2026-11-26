@@ -128,10 +128,29 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--panel2)}
       <label class="chk" title="Exclui licenças NC (não comercial). Recomendado para canais monetizados.">
         <input type="checkbox" id="commercial" checked> Somente licenças que permitem uso comercial
       </label>
+      <label class="chk" title="Fotos de divulgação dos perfis oficiais de clubes e órgãos públicos no Flickr. Têm direitos reservados: use sempre com crédito.">
+        <input type="checkbox" id="official" checked> Incluir fotos oficiais de clubes e órgãos (com crédito)
+      </label>
       <div class="spacer"></div>
       <button class="btn" id="go">Buscar fotos</button>
     </div>
   </div>
+
+  <details class="card" id="settings" style="margin-top:16px">
+    <summary style="font-size:14px;color:var(--text);font-weight:600">⚙️ Configurações (chave do Flickr e perfis extras)</summary>
+    <div style="display:grid;gap:12px;margin-top:12px">
+      <div>
+        <label for="flickrKey">Chave do Flickr (gratuita — libera os álbuns oficiais do Cruzeiro, Sport, Senado, STF e milhares de fotos livres)</label>
+        <input type="text" id="flickrKey" placeholder="Cole aqui a chave (Key) do Flickr" autocomplete="off" spellcheck="false">
+        <div class="hint" id="flickrStatus" style="margin-top:6px"></div>
+      </div>
+      <div>
+        <label for="flickrExtra">Perfis extras do Flickr para incluir nas buscas (um link por linha)</label>
+        <textarea id="flickrExtra" rows="3" placeholder="https://www.flickr.com/photos/nome-do-perfil/" style="width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:8px;font:inherit"></textarea>
+      </div>
+      <div><button class="btn ghost small" id="saveSettings" type="button">Salvar configurações</button></div>
+    </div>
+  </details>
 
   <div class="card" id="manual" style="margin-top:16px">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -412,6 +431,61 @@ async function openverseSearch(q, co, limit = 50) {
   return out;
 }
 
+/* ============================================================ Flickr (álbuns oficiais + fotos livres) */
+const FLICKR_API = "https://api.flickr.com/services/rest/";
+const FLICKR_LIC = { 0: "Todos os direitos reservados", 1: "CC BY-NC-SA 2.0", 2: "CC BY-NC 2.0", 3: "CC BY-NC-ND 2.0", 4: "CC BY 2.0",
+  5: "CC BY-SA 2.0", 6: "CC BY-ND 2.0", 7: "Sem restrições conhecidas", 8: "Obra do governo dos EUA", 9: "CC0", 10: "Domínio público",
+  11: "CC BY 4.0", 12: "CC BY-SA 4.0", 13: "CC BY-ND 4.0", 14: "CC BY-NC 4.0", 15: "CC BY-NC-SA 4.0", 16: "CC BY-NC-ND 4.0" };
+// perfis oficiais conhecidos: clube (pelo campo time) ou área (política / justiça)
+const OFFICIAL = [
+  { nsid: "131256506@N03", name: "Cruzeiro (oficial)", clubs: ["cruzeiro"] },
+  { nsid: "131954363@N03", name: "Sport Recife (oficial)", clubs: ["sport recife", "sport"] },
+  { nsid: "49143546@N06", name: "Agência Senado", roles: ["politico", "juiz_autoridade"] },
+  { nsid: "51178866@N04", name: "Palácio do Planalto", roles: ["politico"] },
+  { nsid: "192203401@N04", name: "STF", roles: ["juiz_autoridade", "politico"] },
+];
+const flickrKey = () => store.get("flickrKey", "");
+async function flickr(method, params) {
+  const d = await getJSON(FLICKR_API, { method, api_key: flickrKey(), format: "json", nojsoncallback: 1, ...params }, 3);
+  if (d.stat !== "ok") throw new Error("Flickr: " + (d.message || "erro"));
+  return d;
+}
+const FL_EXTRAS = "license,owner_name,date_taken,url_l,url_c,url_h,url_k,url_o";
+function flickrToCands(photos, origin, official, co, includeOfficial) {
+  const out = [];
+  for (const ph of photos || []) {
+    const lic = FLICKR_LIC[ph.license] ?? "Todos os direitos reservados";
+    const free = ![0, 7, 8].includes(+ph.license) || +ph.license === 7 || +ph.license === 8;
+    const isOfficialRights = +ph.license === 0 || /ND/.test(lic);
+    if (isOfficialRights) { if (!official || !includeOfficial) continue; }
+    else if (!licenseOk(lic.replace("Sem restrições conhecidas", "PD").replace("Obra do governo dos EUA", "PD").replace("Domínio público", "PD"), co)) continue;
+    if (isBadTitle(ph.title || "")) continue;
+    const big = ph.url_o ? ["o", ph.width_o, ph.height_o] : ph.url_k ? ["k", ph.width_k, ph.height_k] : ph.url_h ? ["h", ph.width_h, ph.height_h] : null;
+    const an = ph.url_l || ph.url_c;
+    if (!big || !an) continue;
+    out.push({ id: "flickr:" + ph.id, source: "Flickr / " + (official ? official.name : ph.ownername), origin, title: ph.title || "",
+      pageUrl: `https://www.flickr.com/photos/${ph.owner}/${ph.id}`, analyzeUrl: an, finalUrl: ph["url_" + big[0]],
+      origW: +big[1] || 0, origH: +big[2] || 0, license: isOfficialRights ? `${lic} — foto oficial, use com crédito` : lic,
+      licenseUrl: "", author: ph.ownername || "", credit: official ? official.name : "", date: ph.datetaken || "",
+      rights: isOfficialRights ? "oficial (direitos reservados)" : (free ? "livre" : "livre") });
+  }
+  return out;
+}
+async function extraProfiles() {
+  const urls = (store.get("flickrExtra", "") || "").split(/\s+/).filter(u => /^https:\/\/(www\.)?flickr\.com\/photos\//.test(u));
+  const cache = store.get("flickrNsid", {}), out = [];
+  for (const u of urls) {
+    if (!cache[u]) { try { const d = await flickr("flickr.urls.lookupUser", { url: u }); cache[u] = { nsid: d.user.id, name: d.user.username._content }; } catch { continue; } }
+    out.push({ nsid: cache[u].nsid, name: cache[u].name + " (perfil extra)" });
+  }
+  store.set("flickrNsid", cache);
+  return out;
+}
+function officialFor(p) {
+  const comp = norm(groupName(p.complement));
+  return OFFICIAL.filter(o => (o.clubs && comp && o.clubs.some(c => comp === c || comp.includes(c))) || (o.roles && o.roles.includes(p.role)));
+}
+
 async function gather(p, person, role) {
   const co = p.commercial, name = p.name, comp = p.complement;
   const cands = [], seen = new Set();
@@ -436,6 +510,28 @@ async function gather(p, person, role) {
   for (const nm of names) { const n = add(await safe("busca", () => commonsSearch(`"${nm}"`, co)), 1); log(`  Commons, busca "${nm}": ${n} novas`); checkCancel(); }
   if (comp) { const n = add(await safe("busca", () => commonsSearch(`"${name}" ${comp}`, co)), 1); log(`  Commons, busca "${name}" + ${comp}: ${n} novas`); }
   let n = add(await openverseSearch(name, co), 1); log(`  Openverse "${name}": ${n} novas`);
+  const scan = [];
+  if (flickrKey()) {
+    try {
+      const d = await flickr("flickr.photos.search", { text: `"${name}"`, license: co ? "4,5,7,8,9,10,11,12" : "1,2,4,5,7,8,9,10,11,12,14,15",
+        sort: "relevance", content_type: 1, media: "photos", per_page: 100, extras: FL_EXTRAS });
+      n = add(flickrToCands(d.photos.photo, "Flickr (livres)", null, co, false), 1); log(`  Flickr, fotos livres "${name}": ${n} novas`);
+    } catch (e) { log("  aviso: Flickr falhou (" + e.message + ") — confira a chave em Configurações"); }
+    const accounts = officialFor(p).concat(await extraProfiles());
+    for (const acc of accounts) {
+      checkCancel();
+      try {
+        const d = await flickr("flickr.photos.search", { user_id: acc.nsid, text: name, sort: "relevance", per_page: 100, extras: FL_EXTRAS });
+        n = add(flickrToCands(d.photos.photo, "Flickr: " + acc.name, acc, co, p.official), 1);
+        log(`  Flickr ${acc.name}, fotos com "${name}" na descrição: ${n} novas`);
+        // varredura: fotos recentes do perfil; o reconhecimento facial encontra a pessoa nas fotos de jogo/treino/sessão
+        for (let page = 1; page <= 3; page++) {
+          const r = await flickr("flickr.people.getPublicPhotos", { user_id: acc.nsid, per_page: 100, page, extras: FL_EXTRAS });
+          scan.push(...flickrToCands(r.photos.photo, "varredura Flickr: " + acc.name, acc, co, p.official));
+        }
+      } catch (e) { log(`  aviso: Flickr ${acc.name} falhou (${e.message})`); }
+    }
+  } else log("  Dica: configure a chave do Flickr (⚙️ Configurações) para buscar também nos álbuns oficiais de clubes e órgãos.");
   if (comp) add(await openverseSearch(`${name} ${comp}`, co), 1);
   checkCancel();
   stage("Buscando fotos de contexto (" + role.context.slice(0, 3).join(", ") + ")", 0.12);
@@ -444,6 +540,7 @@ async function gather(p, person, role) {
     checkCancel();
   }
   add(await openverseSearch(`${name} ${role.context[0]}`, co, 30), 2);
+  if (scan.length) { n = add(scan, 3); log(`  Varredura dos álbuns oficiais: ${n} fotos recentes para o reconhecimento facial conferir`); }
   const ok = cands.filter(c => !(c.origW && c.origH) || (Math.min(c.origW, c.origH * 16 / 9) >= MIN_W && Math.min(c.origH, c.origW * 9 / 16) >= MIN_H));
   log(`  ${cands.length} candidatas encontradas, ${ok.length} com resolução suficiente`);
   return ok;
@@ -637,7 +734,9 @@ async function runSearch(p) {
   } else log("  Pessoa não encontrada no Wikidata; seguindo só com buscas por nome (sem conferência facial garantida).");
   checkCancel();
   stage("Buscando fotos em bancos de imagens livres", 0.06);
-  const cands = (await gather(p, person, role)).slice(0, { 10: 120, 15: 150, 20: 180, 30: 240 }[p.count] || 160);
+  const all = await gather(p, person, role);
+  const cap = ({ 10: 120, 15: 150, 20: 180, 30: 240 }[p.count] || 160) + (all.some(c => c.phase === 3) ? 300 : 0);
+  const cands = all.slice(0, cap);
   if (!cands.length) return { results: [], warning: "Nenhuma foto com licença livre e resolução suficiente foi encontrada." };
 
   stage(`Analisando ${cands.length} fotos (rosto, identidade, nitidez, enquadramento)`, 0.15);
@@ -696,13 +795,13 @@ async function renderPhoto(a, ev, p, n) {
   const file = `${fileStem(p, ev.mode)}_${String(n).padStart(2, "0")}.jpg`;
   return { file, blob, url: URL.createObjectURL(blob), mode: ev.mode, width: ow, height: oh, nFaces: ev.nFaces,
     sim: ev.sim, source: c.source, title: c.title, pageUrl: c.pageUrl, license: c.license, licenseUrl: c.licenseUrl,
-    author: c.author || c.credit || "", date: c.date || "", sourceId: c.id, isReference: !!c.isReference,
+    author: c.author || c.credit || "", date: c.date || "", sourceId: c.id, isReference: !!c.isReference, rights: c.rights || (c.origin === "manual" ? "verificar (adicionada por você)" : "livre"),
     credit: `Foto: ${c.author || c.credit || "autor não informado"} / ${c.license} / ${c.source}` };
 }
 
 /* ============================================================ banco de imagens (pasta no seu computador) */
 const CAT_COLS = ["arquivo","pasta","nome","funcao","area","grupo","tipo","largura","altura","fonte","pagina_da_foto",
-  "licenca","url_licenca","autor","credito_sugerido","data_da_foto","titulo_original","wikidata","descricao_wikidata","id_fonte","salvo_em"];
+  "licenca","url_licenca","autor","credito_sugerido","data_da_foto","titulo_original","wikidata","descricao_wikidata","id_fonte","salvo_em","tipo_de_direito"];
 const BANK = { handle: null, ok: false, rows: [] };
 const FS_OK = typeof window.showDirectoryPicker === "function";
 function idb() { return new Promise((res, rej) => { const r = indexedDB.open("buscador-fotos", 1);
@@ -765,7 +864,7 @@ function catalogRows(p, picked, numbering) {
     fonte: r.source, pagina_da_foto: r.pageUrl, licenca: r.license, url_licenca: r.licenseUrl, autor: r.author,
     credito_sugerido: r.credit, data_da_foto: r.date, titulo_original: r.title, wikidata: JOB?.person?.qid || "",
     descricao_wikidata: JOB?.person?.description || "", id_fonte: r.sourceId,
-    salvo_em: new Date().toLocaleString("sv-SE").slice(0, 16), _blob: r.blob, _folder: folder }));
+    salvo_em: new Date().toLocaleString("sv-SE").slice(0, 16), tipo_de_direito: r.rights || "livre", _blob: r.blob, _folder: folder }));
 }
 async function saveToBank() {
   const p = JOB.params, chosen = JOB.results.filter(r => selected.has(r.file));
@@ -826,6 +925,17 @@ function init() {
   [10, 15, 20, 30].forEach(n => { const b = document.createElement("button"); b.type = "button"; b.textContent = n; if (n === count) b.className = "on";
     b.onclick = () => { count = n; store.set("count", n); [...seg.children].forEach(x => x.classList.toggle("on", x === b)); }; seg.appendChild(b); });
   $("#commercial").checked = store.get("commercial", true);
+  $("#official").checked = store.get("official", true);
+  $("#flickrKey").value = flickrKey(); $("#flickrExtra").value = store.get("flickrExtra", "");
+  $("#flickrStatus").textContent = flickrKey() ? "Chave salva." : "Sem chave: a busca usa só Wikimedia e Openverse.";
+  if (!flickrKey()) $("#settings").open = true;
+  $("#saveSettings").onclick = async () => {
+    store.set("flickrKey", $("#flickrKey").value.trim()); store.set("flickrExtra", $("#flickrExtra").value.trim());
+    if (!flickrKey()) { $("#flickrStatus").textContent = "Sem chave: a busca usa só Wikimedia e Openverse."; return; }
+    $("#flickrStatus").textContent = "Testando a chave…";
+    try { await flickr("flickr.test.echo", {}); $("#flickrStatus").textContent = "✅ Chave do Flickr funcionando."; }
+    catch (e) { $("#flickrStatus").textContent = "❌ A chave não funcionou: " + e.message + ". Confira se copiou a Key (não a Secret)."; }
+  };
   ["#name", "#complement"].forEach(s => $(s).addEventListener("keydown", e => { if (e.key === "Enter") start(); }));
   if (typeof faceapi === "undefined" || typeof JSZip === "undefined") {
     const e = $("#libErr"); e.hidden = false;
@@ -838,8 +948,8 @@ async function start() {
   const name = $("#name").value.trim();
   if (name.length < 3) { $("#name").focus(); return; }
   if (JOB && !JOB.finished) return;
-  const p = { role: $("#role").value, name, complement: $("#complement").value.trim(), count, commercial: $("#commercial").checked };
-  store.set("role", p.role); store.set("commercial", p.commercial);
+  const p = { role: $("#role").value, name, complement: $("#complement").value.trim(), count, commercial: $("#commercial").checked, official: $("#official").checked };
+  store.set("role", p.role); store.set("commercial", p.commercial); store.set("official", p.official);
   results.forEach(r => URL.revokeObjectURL(r.url));
   JOB = { params: p, cancel: false, finished: false, results: [], person: null };
   results = []; selected.clear(); render();
@@ -877,7 +987,7 @@ function render() {
         <span class="badge ${r.mode}">${r.mode}${r.manual ? " · sua" : ""}</span><span class="num">#${i}</span>
       </div>
       <div class="meta">
-        <div class="l1"><span>${r.width}×${r.height} <span class="q">${r.width >= 1920 ? "Full HD" : "HD"}</span></span><span>${esc(r.license)}</span></div>
+        <div class="l1"><span>${r.width}×${r.height} <span class="q">${r.width >= 1920 ? "Full HD" : "HD"}</span></span><span title="${esc(r.license)}">${esc(r.rights && r.rights.startsWith("oficial") ? "Oficial · crédito" : r.license)}</span></div>
         <div class="au fn" title="${esc(r.file)}">🗂 ${esc(r.file)}</div>
         <div class="au" title="${esc(r.author)}">📷 ${esc(r.author || "autor não informado")}</div>
         <div class="au" title="${esc(r.title)}">${esc(r.source)}${r.nFaces > 1 ? ` · ${r.nFaces} pessoas na foto` : ""}</div>
@@ -956,7 +1066,7 @@ $("#save").onclick = async () => {
 };
 /* ============================================================ fotos adicionadas por você */
 function formParams() {
-  return { role: $("#role").value, name: $("#name").value.trim(), complement: $("#complement").value.trim(), count, commercial: $("#commercial").checked };
+  return { role: $("#role").value, name: $("#name").value.trim(), complement: $("#complement").value.trim(), count, commercial: $("#commercial").checked, official: $("#official").checked };
 }
 async function addManual(files) {
   files = [...files].filter(f => f.type.startsWith("image/"));

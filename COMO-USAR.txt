@@ -66,3 +66,30 @@ LIMITES
   Nesse caso a ferramenta avisa, em vez de entregar fotos ruins.
 - Fotos do Instagram e de outras redes sociais não entram, porque lá não há licença livre.
 - Se você fizer muitas buscas seguidas, a Wikimedia pode pedir uma pausa de alguns minutos.
+
+CHAVE DO FLICKR (faça uma vez, cerca de 3 minutos) - MULTIPLICA O NÚMERO DE FOTOS
+Com a chave, a ferramenta também busca:
+- nos álbuns oficiais do Cruzeiro e do Sport (o reconhecimento facial encontra o
+  jogador nas fotos de jogo e de treino);
+- na Agência Senado, no Palácio do Planalto e no STF (políticos);
+- em milhares de fotos livres no Flickr.
+
+1) Abra: https://www.flickr.com/services/apps/create/apply/
+   (entre com sua conta do Flickr; se não tiver, crie uma, é gratuito)
+2) Clique em "APPLY FOR A NON-COMMERCIAL KEY".
+3) Preencha:
+   - What's the name of your app?  ->  Buscador de Fotos
+   - What are you building?        ->  Ferramenta pessoal para encontrar fotos de divulgação
+   - Marque as duas caixinhas de concordância e clique em "SUBMIT".
+4) Aparecem dois códigos: "Key" e "Secret". Copie só o "Key".
+5) Na ferramenta, abra "Configurações", cole a Key e clique em "Salvar configurações".
+   Deve aparecer: "Chave do Flickr funcionando."
+
+Para incluir outros clubes ou perfis, cole o link do perfil do Flickr em
+"Perfis extras" (um por linha), ex.: https://www.flickr.com/photos/nome-do-perfil/
+
+FOTOS OFICIAIS (caixinha "Incluir fotos oficiais de clubes e órgãos")
+As fotos dos perfis oficiais dos clubes têm direitos reservados: são fotos de divulgação.
+Na ferramenta aparecem como "Oficial · crédito", e na planilha a coluna "tipo_de_direito"
+mostra "oficial (direitos reservados)". Use sempre o crédito, ex.: "Foto: Cruzeiro (oficial)".
+Alguns clubes põem um logo pequeno no canto da foto. Confira antes de usar.
