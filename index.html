@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscador de Fotos</title>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+/* Layout: ferramenta de trabalho — formulário no topo, resultados em grade 16:9, banco de imagens embaixo */
+:root{
+  --bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2a2f3a;--text:#e8eaee;--muted:#9aa3b2;
+  --accent:#3b82f6;--accent2:#2563eb;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--ctx:#a855f7;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:650}
+header .sub{color:var(--muted);font-size:13px}
+main{max-width:1400px;margin:0 auto;padding:20px 24px 60px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.form{display:grid;grid-template-columns:230px 1fr 1fr;gap:14px}
+label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px;font-weight:550;letter-spacing:.2px}
+select,input[type=text]{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:8px;font-size:15px;outline:none}
+select:focus,input:focus{border-color:var(--accent)}
+.row2{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;margin-top:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:var(--panel2);color:var(--text);border:0;padding:9px 16px;font-size:15px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:#fff}
+.chk{display:flex;align-items:center;gap:8px;color:var(--text);font-size:14px;cursor:pointer;margin:0}
+.chk input{width:17px;height:17px;accent-color:var(--accent)}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:11px 22px;font-size:15px;font-weight:600;cursor:pointer}
+.btn:hover{background:var(--accent2)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:500}
+.btn.ghost:hover{background:var(--panel2)}
+.btn.green{background:var(--ok);color:#06210f}
+.btn.small{padding:7px 12px;font-size:13.5px}
+.spacer{flex:1}
+.hint{color:var(--muted);font-size:12.5px}
+#bankBox{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:13.5px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--warn);display:inline-block}
+.dot.ok{background:var(--ok)}
+#progress{margin-top:16px}
+.stage{font-weight:600;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.bar{height:8px;background:var(--panel2);border-radius:6px;overflow:hidden;margin:10px 0 8px}
+.bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),#60a5fa);transition:width .4s}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+pre.log{max-height:240px;overflow:auto;background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;color:#b9c1cf;white-space:pre-wrap;margin:8px 0 0}
+#person{margin-top:16px}
+#person b{font-size:16px}
+.warn{margin-top:12px;padding:10px 14px;border-radius:8px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);color:#fcd34d}
+.err{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.45);color:#fca5a5}
+#toolbar{position:sticky;top:0;z-index:5;margin:18px -24px 0;padding:12px 24px;background:rgba(15,17,21,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tabs button{background:none;border:0;color:var(--muted);padding:6px 10px;cursor:pointer;font-size:14px;border-radius:6px}
+.tabs button.on{color:var(--text);background:var(--panel2)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;margin-top:16px}
+.ph{background:var(--panel);border:2px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;transition:border-color .15s,transform .15s;position:relative}
+.ph:hover{transform:translateY(-2px)}
+.ph.sel{border-color:var(--ok)}
+.ph .img{aspect-ratio:16/9;max-width:100%;background:#000 center/cover no-repeat;position:relative}
+.ph .tick{position:absolute;top:10px;left:10px;width:26px;height:26px;border-radius:7px;background:rgba(0,0,0,.55);border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:800;color:#06210f}
+.ph.sel .tick{background:var(--ok);border-color:var(--ok)}
+.badge{position:absolute;top:10px;right:10px;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:6px;text-transform:uppercase;letter-spacing:.4px;color:#fff}
+.badge.destaque{background:var(--accent)}
+.badge.contexto{background:var(--ctx)}
+.ph .num{position:absolute;bottom:8px;left:10px;font-size:12px;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:5px}
+.ph .meta{padding:10px 12px;font-size:12.5px;color:var(--muted);display:grid;gap:3px}
+.ph .meta .l1{display:flex;justify-content:space-between;gap:8px;color:var(--text);font-weight:550}
+.ph .meta .au{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph .meta .fn{color:#cbd5e1;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.ph .acts{display:flex;gap:6px;padding:0 12px 12px}
+.ph .acts a,.ph .acts button{flex:1;text-align:center;font-size:12.5px;padding:6px 0;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);text-decoration:none;cursor:pointer;font-family:inherit}
+.ph .acts a:hover,.ph .acts button:hover{border-color:var(--accent)}
+.q{display:inline-block;padding:0 6px;border-radius:4px;background:rgba(34,197,94,.15);color:#86efac;font-size:11.5px}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;z-index:20;flex-direction:column;gap:10px}
+#lb img{max-width:94vw;max-height:84vh;border-radius:6px}
+#lb .cap{color:var(--muted);font-size:13px;max-width:90vw;text-align:center}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:550;font-size:12.5px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.pick{cursor:pointer}tr.pick:hover td{background:var(--panel2)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#14532d;color:#dcfce7;border:1px solid #22c55e;padding:12px 18px;border-radius:10px;z-index:30;max-width:92vw;font-size:14px}
+[hidden]{display:none!important}
+#manual.drag{border-color:var(--accent);background:var(--panel2)}
+@media (max-width:820px){.form{grid-template-columns:1fr}#grid{grid-template-columns:1fr}main{padding:16px}#toolbar{margin:18px -16px 0;padding:12px 16px}header{padding:14px 16px}#bankBox{margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>📸 Buscador de Fotos de Personalidades</h1>
+    <div class="sub">Fotos com licença livre, em alta qualidade, já recortadas em 16:9 para YouTube</div>
+  </div>
+  <div id="bankBox">
+    <span class="dot" id="bankDot"></span><span id="bankTxt">Banco de imagens: nenhuma pasta conectada</span>
+    <button class="btn ghost small" id="bankBtn">Escolher pasta do banco</button>
+  </div>
+</header>
+<main>
+  <div class="card">
+    <div class="form">
+      <div>
+        <label for="role">Função da pessoa</label>
+        <select id="role"></select>
+      </div>
+      <div>
+        <label for="name">Nome exato</label>
+        <input type="text" id="name" placeholder="Ex.: Nikolas Ferreira" autocomplete="off">
+      </div>
+      <div>
+        <label for="complement" id="compLabel">Informação extra</label>
+        <input type="text" id="complement" list="sugs" placeholder="Time ou partido — ajuda a achar a pessoa certa" autocomplete="off">
+        <datalist id="sugs"></datalist>
+      </div>
+    </div>
+    <div class="row2">
+      <div>
+        <label>Quantidade de fotos</label>
+        <div class="seg" id="count"></div>
+      </div>
+      <label class="chk" title="Exclui licenças NC (não comercial). Recomendado para canais monetizados.">
+        <input type="checkbox" id="commercial" checked> Somente licenças que permitem uso comercial
+      </label>
+      <div class="spacer"></div>
+      <button class="btn" id="go">Buscar fotos</button>
+    </div>
+  </div>
+
+  <div class="card" id="manual" style="margin-top:16px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <b>➕ Adicionar fotos suas</b>
+      <span class="hint">Arraste aqui, cole (Ctrl+V) ou escolha imagens — inclusive prints. A ferramenta acha o rosto, recorta em 16:9 e põe no padrão de nomes.</span>
+    </div>
+    <div class="row2" style="margin-top:10px">
+      <div style="flex:1;min-width:240px">
+        <label for="manualSrc">De onde veio a foto (link ou fonte, vai para a planilha)</label>
+        <input type="text" id="manualSrc" placeholder="Ex.: site do clube, assessoria, foto própria…" autocomplete="off">
+      </div>
+      <label class="btn ghost" for="manualFile" style="margin:0">Escolher imagens</label>
+      <input type="file" id="manualFile" accept="image/*" multiple hidden>
+    </div>
+    <div class="hint" id="manualMsg" style="margin-top:8px"></div>
+  </div>
+
+  <div class="warn err" id="libErr" hidden></div>
+
+  <div id="progress" class="card" hidden>
+    <div class="stage"><div class="spin" id="spin"></div><span id="stage">Iniciando…</span><span class="spacer"></span>
+      <span class="hint" id="found"></span>
+      <button class="btn ghost small" id="cancel">Cancelar</button></div>
+    <div class="bar"><div id="barIn"></div></div>
+    <details><summary>Ver detalhes do processamento</summary><pre class="log" id="log"></pre></details>
+  </div>
+
+  <div id="person" class="card" hidden></div>
+  <div class="warn" id="warn" hidden></div>
+
+  <div id="toolbar" hidden>
+    <div class="tabs" id="tabs">
+      <button data-f="all" class="on">Todas <span id="cAll"></span></button>
+      <button data-f="destaque">Destaque <span id="cD"></span></button>
+      <button data-f="contexto">Contexto <span id="cC"></span></button>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn ghost small" id="selAll">Selecionar todas</button>
+    <button class="btn ghost small" id="selNone">Limpar</button>
+    <button class="btn ghost" id="dl" disabled>Baixar ZIP (0)</button>
+    <button class="btn green" id="save" disabled>Salvar no banco (0)</button>
+  </div>
+  <div id="grid"></div>
+
+  <div class="card" style="margin-top:28px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <b style="font-size:16px">🗃️ Banco de imagens</b><span class="hint" id="libInfo"></span>
+      <span class="spacer"></span><input type="text" id="libFilter" placeholder="Filtrar por nome, time, partido…" style="max-width:280px">
+    </div>
+    <div class="hint" id="libPath" style="margin-top:4px"></div>
+    <div style="overflow-x:auto"><table id="libTable"></table></div>
+  </div>
+</main>
+<div id="lb" hidden><img id="lbImg" alt=""><div class="cap" id="lbCap"></div></div>
+<div id="toast" hidden></div>
+
+<script>
+"use strict";
+/* ============================================================ configuração */
+const ROLES = {"jogador_futebol": {"label": "Jogador(a) de futebol", "hints": ["futebolista", "footballer", "soccer", "jogador de futebol", "association football"], "occupations": ["Q937857"], "context": ["treino", "training", "jogo", "match", "comemoração", "elenco"], "compLabel": "Time / clube (ex.: Cruzeiro)", "sugs": ["Cruzeiro", "Sport Recife"]}, "tecnico_futebol": {"label": "Técnico(a) / treinador(a)", "hints": ["treinador", "técnico", "manager", "coach", "head coach"], "occupations": ["Q628099", "Q41583"], "context": ["treino", "training", "coletiva", "press conference", "beira do campo"], "compLabel": "Time / clube", "sugs": ["Cruzeiro", "Sport Recife"]}, "politico": {"label": "Político(a)", "hints": ["político", "politician", "deputado", "senador", "vereador", "prefeito", "governador", "presidente", "ministro"], "occupations": ["Q82955", "Q193391", "Q486839"], "context": ["discurso", "plenário", "Câmara dos Deputados", "Senado", "entrevista", "sessão"], "compLabel": "Partido / cargo (ex.: deputado federal)", "sugs": ["PL", "PT", "União Brasil", "PSD", "MDB", "PP", "Republicanos", "Novo", "PSOL", "PSB", "PDT", "PSDB", "Podemos", "deputado federal", "senador", "governador", "ministro"]}, "juiz_autoridade": {"label": "Juiz(a) / ministro(a) / autoridade", "hints": ["juiz", "judge", "ministro", "jurista", "jurist", "procurador", "magistrado"], "occupations": ["Q16533", "Q185351"], "context": ["sessão", "plenário", "STF", "posse", "entrevista"], "compLabel": "Órgão (ex.: STF)", "sugs": ["STF", "STJ", "TSE", "PGR"]}, "atleta": {"label": "Atleta (outros esportes)", "hints": ["atleta", "athlete", "jogador", "player", "nadador", "tenista", "jogadora"], "occupations": ["Q2066131"], "context": ["treino", "training", "competição", "competition", "pódio"], "compLabel": "Modalidade / equipe", "sugs": []}, "lutador": {"label": "Lutador(a) / MMA / boxe", "hints": ["lutador", "fighter", "mixed martial", "boxer", "pugilista", "judoca"], "occupations": ["Q11607585", "Q11338576"], "context": ["luta", "fight", "pesagem", "weigh-in", "treino"], "compLabel": "Organização (ex.: UFC)", "sugs": []}, "piloto": {"label": "Piloto (F1, Stock Car...)", "hints": ["piloto", "racing driver", "automobilismo", "formula"], "occupations": ["Q10841764", "Q378622"], "context": ["paddock", "pódio", "grid", "corrida"], "compLabel": "Equipe / categoria", "sugs": []}, "cantor": {"label": "Cantor(a) / músico(a)", "hints": ["cantor", "cantora", "singer", "músico", "musician", "rapper", "compositor", "sertanejo"], "occupations": ["Q177220", "Q639669", "Q488205", "Q2252262"], "context": ["show", "concert", "palco", "festival", "performance"], "compLabel": "Banda / dupla / gênero", "sugs": []}, "ator": {"label": "Ator / atriz", "hints": ["ator", "atriz", "actor", "actress"], "occupations": ["Q33999", "Q10800557", "Q10798782"], "context": ["premiere", "estreia", "festival", "tapete vermelho", "red carpet"], "compLabel": "Novela / filme / emissora", "sugs": []}, "apresentador": {"label": "Apresentador(a) de TV", "hints": ["apresentador", "apresentadora", "presenter", "television host", "tv host"], "occupations": ["Q947873", "Q13590141"], "context": ["programa", "estúdio", "evento", "prêmio"], "compLabel": "Emissora / programa", "sugs": []}, "jornalista": {"label": "Jornalista / pessoa da imprensa", "hints": ["jornalista", "journalist", "repórter", "reporter", "âncora", "news anchor"], "occupations": ["Q1930187", "Q1371925"], "context": ["entrevista", "evento", "palestra", "debate"], "compLabel": "Veículo (ex.: GloboNews)", "sugs": []}, "comunicador": {"label": "Comunicador(a) / radialista", "hints": ["comunicador", "radialista", "radio", "locutor", "broadcaster", "podcaster"], "occupations": ["Q2722764", "Q1930187"], "context": ["entrevista", "evento", "palestra", "estúdio"], "compLabel": "Rádio / canal / podcast", "sugs": []}, "youtuber": {"label": "YouTuber / streamer", "hints": ["youtuber", "youtube", "streamer", "vlogger", "criador de conteúdo"], "occupations": ["Q17125263"], "context": ["evento", "VidCon", "palestra", "Brasil Game Show"], "compLabel": "Canal", "sugs": []}, "influenciador": {"label": "Influenciador(a) digital", "hints": ["influenciador", "influenciadora", "influencer", "personalidade da internet", "internet celebrity"], "occupations": ["Q2045208", "Q17125263"], "context": ["evento", "festival", "premiação"], "compLabel": "Rede / nicho", "sugs": []}, "humorista": {"label": "Humorista / comediante", "hints": ["humorista", "comediante", "comedian", "stand-up"], "occupations": ["Q245068", "Q15077007"], "context": ["show", "stand-up", "palco", "festival"], "compLabel": "Programa / grupo", "sugs": []}, "empresario": {"label": "Empresário(a)", "hints": ["empresário", "empresária", "businessperson", "entrepreneur", "executivo", "investidor"], "occupations": ["Q43845", "Q131524"], "context": ["palestra", "evento", "conferência", "entrevista"], "compLabel": "Empresa", "sugs": []}, "religioso": {"label": "Líder religioso(a)", "hints": ["pastor", "padre", "bispo", "religioso", "cleric", "priest", "evangelista"], "occupations": ["Q250867", "Q1423891"], "context": ["culto", "missa", "evento", "pregação"], "compLabel": "Igreja / instituição", "sugs": []}, "personalidade": {"label": "Personalidade (geral)", "hints": [], "occupations": [], "context": ["evento", "entrevista"], "compLabel": "Informação extra (opcional)", "sugs": []}};
+const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
+const COMMONS = "https://commons.wikimedia.org/w/api.php";
+const WIKIDATA = "https://www.wikidata.org/w/api.php";
+const OPENVERSE = "https://api.openverse.org/v1/images/";
+const MIN_W = 1280, MIN_H = 720, OUT_W = 1920, OUT_H = 1080;
+const ANALYZE_W = 1280;          // resolução usada na análise (rápida)
+const GRAY_W = 640;              // cópia em tons de cinza p/ medir nitidez do recorte
+const MATCH_DIST = 0.55;         // distância facial máxima p/ "é a mesma pessoa"
+const MIN_RESULTS = 10;
+const QUALITY = {
+  normal:   { imgSharp: 40, faceSharp: 60, maxOffset: 0.30, minCtxFace: 0.075 },
+  relaxado: { imgSharp: 22, faceSharp: 35, maxOffset: 0.45, minCtxFace: 0.055 },
+};
+const AREAS = {
+  jogador_futebol: ["Futebol", "futebol"], tecnico_futebol: ["Futebol", "futebol"],
+  politico: ["Politica", "politica"], juiz_autoridade: ["Politica", "politica"],
+  atleta: ["Esportes", "esporte"], lutador: ["Esportes", "esporte"], piloto: ["Esportes", "esporte"],
+  cantor: ["Musica", "musica"], ator: ["TV e Cinema", "tv"], apresentador: ["TV e Cinema", "tv"],
+  humorista: ["TV e Cinema", "tv"], jornalista: ["Imprensa", "imprensa"], comunicador: ["Imprensa", "imprensa"],
+  youtuber: ["Internet", "internet"], influenciador: ["Internet", "internet"], empresario: ["Negocios", "negocios"],
+  religioso: ["Religiao", "religiao"], personalidade: ["Personalidades", "personalidade"],
+};
+const GROUP_ALIASES = { "sport": "Sport Recife", "sport recife": "Sport Recife", "sport club do recife": "Sport Recife",
+  "cruzeiro": "Cruzeiro", "cruzeiro esporte clube": "Cruzeiro", "cruzeiro ec": "Cruzeiro" };
+const BAD_TITLE = ["logo","signature","assinatura","autograph","coat of arms","brasao","map","mapa","flag","bandeira",
+  "icon","icone","diagram","chart","grafico","infobox","poster","cartaz","banner","crest","escudo","uniform","kit",
+  "screenshot","captura de tela","tomb","grave","statue","estatua","mural","painting","drawing","pintura","busto","bust","coin","moeda","stamp","selo"];
+
+/* ============================================================ utilidades */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const norm = s => (s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const slug = (s, max = 40) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max) || "geral";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = u => /^https:\/\//.test(u || "") ? u : "#";
+const textOf = html => (new DOMParser().parseFromString(html || "", "text/html").body.textContent || "").trim();
+const isBadTitle = t => { const n = norm(t); return BAD_TITLE.some(w => n.includes(w)); };
+const groupName = c => { c = (c || "").trim(); return c ? (GROUP_ALIASES[norm(c)] || c) : ""; };
+const safeFolder = s => (s || "").replace(/[<>:"/\\|?*\x00-\x1f]/g, "").trim().replace(/\.+$/, "").slice(0, 60) || "Geral";
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+let JOB = null;   // busca em andamento
+function log(msg) {
+  const t = new Date().toLocaleTimeString("pt-BR");
+  const L = $("#log"); L.textContent += `${t} ${msg}\n`; L.scrollTop = L.scrollHeight;
+}
+function stage(msg, p) { if (msg) { $("#stage").textContent = msg; log(msg); } if (p != null) $("#barIn").style.width = (Math.min(1, p) * 100).toFixed(1) + "%"; }
+function checkCancel() { if (JOB?.cancel) throw new Error("__cancel__"); }
+
+async function getJSON(url, params, tries = 4) {
+  const u = new URL(url);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(u);
+      if (r.status === 429 || r.status >= 500) { last = new Error(`${u.host} respondeu ${r.status}`); await sleep(3000 * (i + 1)); continue; }
+      if (!r.ok) throw new Error(`${u.host} respondeu ${r.status}`);
+      return await r.json();
+    } catch (e) { last = e; await sleep(1500 * (i + 1)); }
+  }
+  throw last;
+}
+const wm = (url, params) => getJSON(url, { format: "json", origin: "*", ...params });
+
+/* ============================================================ Wikidata: quem é a pessoa */
+async function findPerson(name, role, comp) {
+  const ids = [];
+  const add = arr => arr.forEach(i => { if (/^Q\d+$/.test(i) && !ids.includes(i)) ids.push(i); });
+  for (const lang of ["pt", "en"]) {
+    try { const d = await wm(WIKIDATA, { action: "wbsearchentities", search: name, language: lang, uselang: "pt", type: "item", limit: 20 });
+          add((d.search || []).map(r => r.id)); } catch {}
+  }
+  // busca por profissão: resolve nomes curtos e apelidos ("Cássio", "Hulk")
+  for (const occ of (role.occupations || []).slice(0, 2)) {
+    for (const q of (comp ? [`${name} ${comp}`] : []).concat([name])) {
+      try { const d = await wm(WIKIDATA, { action: "query", list: "search", srlimit: 15, srsearch: `${q} haswbstatement:P106=${occ}` });
+            add((d.query?.search || []).map(r => r.title)); } catch {}
+    }
+  }
+  if (!ids.length) return null;
+  const idl = ids.slice(0, 50);
+  const ent = (await wm(WIKIDATA, { action: "wbgetentities", ids: idl.join("|"), props: "claims|labels|descriptions|aliases|sitelinks", languages: "pt|pt-br|en" })).entities || {};
+  const idsOf = (e, p) => (e?.claims?.[p] || []).map(c => c.mainsnak?.datavalue?.value?.id).filter(Boolean);
+  const strOf = (e, p) => (e?.claims?.[p] || []).map(c => c.mainsnak?.datavalue?.value).find(v => typeof v === "string") || null;
+
+  // clubes (P54) e partidos (P102): separa homônimos pelo time/partido informado
+  const compTokens = norm(comp).split(" ").filter(Boolean);
+  const orgNames = {};
+  if (compTokens.length) {
+    const orgIds = [...new Set(idl.flatMap(q => ["P54", "P102"].flatMap(p => idsOf(ent[q], p))))].slice(0, 50);
+    if (orgIds.length) {
+      try {
+        const o = (await wm(WIKIDATA, { action: "wbgetentities", ids: orgIds.join("|"), props: "labels|aliases", languages: "pt|en" })).entities || {};
+        for (const [oid, oe] of Object.entries(o)) {
+          orgNames[oid] = Object.values(oe.labels || {}).map(l => l.value)
+            .concat(Object.values(oe.aliases || {}).flat().map(a => a.value)).map(n => norm(n).split(/[^a-z0-9]+/));
+        }
+      } catch {}
+    }
+  }
+  const orgMatch = e => compTokens.length > 0 && ["P54", "P102"].some(p => idsOf(e, p).some(oid =>
+    (orgNames[oid] || []).some(toks => compTokens.every(t => toks.includes(t)))));
+
+  const hints = (role.hints || []).map(norm), occs = new Set(role.occupations || []), nameN = norm(name);
+  let best = null, bestScore = -1e9;
+  idl.forEach((qid, rank) => {
+    const e = ent[qid];
+    if (!e || !idsOf(e, "P31").includes("Q5")) return;          // precisa ser ser humano
+    const desc = Object.values(e.descriptions || {}).map(d => norm(d.value)).join(" ");
+    const labels = Object.values(e.labels || {}).map(l => norm(l.value));
+    const aliases = Object.values(e.aliases || {}).flat().map(a => norm(a.value));
+    const occOk = idsOf(e, "P106").some(o => occs.has(o));
+    const hintOk = hints.some(h => h && desc.includes(h));
+    if ((occs.size || hints.length) && !occOk && !hintOk) return; // profissão não bate
+    let s = 20 - rank * 0.5;
+    if (labels.includes(nameN)) s += 8; else if (aliases.includes(nameN)) s += 5;
+    if (occOk) s += 15;
+    if (hintOk) s += 10;
+    if (orgMatch(e)) s += 25;
+    if (e.claims?.P18) s += 3;
+    if (e.claims?.P373) s += 3;
+    s += Math.min(12, Object.keys(e.sitelinks || {}).length / 4); // fama (artigos na Wikipédia)
+    if (s > bestScore) { bestScore = s; best = qid; }
+  });
+  if (!best) return null;
+  const e = ent[best];
+  const pick = o => (o.pt || o["pt-br"] || o.en || {}).value;
+  return { qid: best, label: pick(e.labels || {}) || name, description: pick(e.descriptions || {}) || "",
+           p18: strOf(e, "P18"), category: strOf(e, "P373"), orgConfirmed: orgMatch(e) };
+}
+
+/* ============================================================ fontes de imagens */
+function licenseOk(lic, commercialOnly) {
+  if (!lic) return false;
+  const parts = lic.toUpperCase().split(/[^A-Z]+/);
+  if (parts.includes("ND")) return false;                    // proíbe recorte
+  if (commercialOnly && parts.includes("NC")) return false;
+  if (/fair use|non-free/i.test(lic)) return false;
+  return true;
+}
+const IMAGEINFO = { prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: ANALYZE_W,
+  iiextmetadatafilter: "LicenseShortName|LicenseUrl|Artist|Credit|DateTimeOriginal|ImageDescription", iiextmetadatalanguage: "pt" };
+
+function commonsToCands(pages, origin, commercialOnly) {
+  const out = [];
+  for (const p of pages) {
+    const ii = p.imageinfo?.[0];
+    if (!ii || !["image/jpeg", "image/png", "image/webp"].includes(ii.mime)) continue;
+    const title = (p.title || "").replace(/^(File|Arquivo):/, "");
+    if (isBadTitle(title)) continue;
+    const m = ii.extmetadata || {};
+    const lic = m.LicenseShortName?.value || "";
+    if (!licenseOk(lic, commercialOnly)) continue;
+    const thumb = ii.thumburl || ii.url;
+    out.push({
+      id: "commons:" + p.pageid, source: "Wikimedia Commons", origin, title, pageUrl: ii.descriptionurl,
+      analyzeUrl: thumb,
+      finalUrl: ii.width > 3840 ? thumb.replace(/\/\d+px-/, "/3840px-") : ii.url,
+      origW: ii.width, origH: ii.height, license: lic, licenseUrl: m.LicenseUrl?.value || "",
+      author: textOf(m.Artist?.value).slice(0, 200), credit: textOf(m.Credit?.value).slice(0, 200),
+      date: textOf(m.DateTimeOriginal?.value).slice(0, 40),
+    });
+  }
+  return out;
+}
+async function commonsFile(filename, co) {
+  const d = await wm(COMMONS, { action: "query", titles: "File:" + filename, ...IMAGEINFO });
+  return commonsToCands(Object.values(d.query?.pages || {}), "foto oficial (Wikidata)", co)[0] || null;
+}
+async function commonsCategory(cat, co, maxFiles = 250) {
+  const queue = [[cat, 0]], seen = new Set(), files = [];
+  while (queue.length && files.length < maxFiles) {
+    const [c, depth] = queue.shift();
+    if (seen.has(c)) continue; seen.add(c);
+    let cont = {};
+    while (files.length < maxFiles) {
+      const d = await wm(COMMONS, { action: "query", generator: "categorymembers", gcmtitle: "Category:" + c, gcmtype: "file|subcat", gcmlimit: 100, ...IMAGEINFO, ...cont });
+      const pages = Object.values(d.query?.pages || {});
+      for (const p of pages) if (p.ns === 14 && depth < 1 && !/signature|logo|family|família|tomb/i.test(p.title)) queue.push([p.title.split(":").slice(1).join(":"), depth + 1]);
+      files.push(...commonsToCands(pages.filter(p => p.ns === 6), "categoria: " + c, co));
+      if (!d.continue) break;
+      cont = d.continue;
+    }
+  }
+  return files;
+}
+async function commonsSearch(q, co, limit = 60) {
+  const d = await wm(COMMONS, { action: "query", generator: "search", gsrsearch: q + " filetype:bitmap", gsrnamespace: 6, gsrlimit: limit, ...IMAGEINFO });
+  const pages = Object.values(d.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+  return commonsToCands(pages, "busca: " + q, co);
+}
+let openverseOffUntil = 0;
+async function openverseSearch(q, co, limit = 50) {
+  if (Date.now() < openverseOffUntil) return [];
+  const u = new URL(OPENVERSE);
+  u.searchParams.set("q", q); u.searchParams.set("page_size", Math.min(limit, 50)); u.searchParams.set("mature", "false");
+  u.searchParams.set("category", "photograph");
+  u.searchParams.set("license", co ? "by,by-sa,cc0,pdm" : "by,by-sa,cc0,pdm,by-nc,by-nc-sa");
+  let d;
+  try {
+    const r = await fetch(u);
+    if (r.status === 429) { openverseOffUntil = Date.now() + 600000; return []; }
+    if (!r.ok) return [];
+    d = await r.json();
+  } catch { return []; }
+  const out = [];
+  for (const r of d.results || []) {
+    if (r.source === "wikimedia" || isBadTitle(r.title || "")) continue;
+    let lic = ["cc0", "pdm"].includes(r.license) ? r.license.toUpperCase() : `CC ${(r.license || "").toUpperCase()} ${r.license_version || ""}`.trim();
+    if (!licenseOk(lic, co)) continue;
+    out.push({ id: "openverse:" + r.id, source: "Openverse / " + (r.provider || r.source), origin: "Openverse: " + q,
+      title: r.title || "", pageUrl: r.foreign_landing_url, analyzeUrl: r.url, finalUrl: r.url,
+      origW: r.width || 0, origH: r.height || 0, license: lic, licenseUrl: r.license_url || "",
+      author: r.creator || "", credit: r.attribution || "", date: "" });
+  }
+  return out;
+}
+
+async function gather(p, person, role) {
+  const co = p.commercial, name = p.name, comp = p.complement;
+  const cands = [], seen = new Set();
+  const add = (items, phase) => { let n = 0; for (const c of items) {
+      if (!c.analyzeUrl || seen.has(c.id) || seen.has(c.analyzeUrl)) continue;
+      seen.add(c.id); seen.add(c.analyzeUrl); c.phase = phase; cands.push(c); n++; } return n; };
+  const safe = async (label, fn) => { try { return await fn(); } catch (e) { log(`  aviso: ${label} falhou (${e.message})`); return []; } };
+
+  if (person?.p18) {
+    const ref = await safe("foto oficial", async () => { const f = await commonsFile(person.p18, co); return f ? [f] : []; });
+    ref.forEach(r => r.isReference = true); add(ref, 1);
+  }
+  if (person) {
+    const n = add(await safe("retrata", () => commonsSearch(`haswbstatement:P180=${person.qid}`, co, 100)), 1);
+    log(`  Commons, fotos marcadas como "retrata ${person.label}": ${n}`);
+  }
+  if (person?.category) {
+    const n = add(await safe("categoria", () => commonsCategory(person.category, co)), 1);
+    log(`  Commons, categoria "${person.category}": ${n} novas`);
+  }
+  const names = [name]; if (person && norm(person.label) !== norm(name)) names.push(person.label);
+  for (const nm of names) { const n = add(await safe("busca", () => commonsSearch(`"${nm}"`, co)), 1); log(`  Commons, busca "${nm}": ${n} novas`); checkCancel(); }
+  if (comp) { const n = add(await safe("busca", () => commonsSearch(`"${name}" ${comp}`, co)), 1); log(`  Commons, busca "${name}" + ${comp}: ${n} novas`); }
+  let n = add(await openverseSearch(name, co), 1); log(`  Openverse "${name}": ${n} novas`);
+  if (comp) add(await openverseSearch(`${name} ${comp}`, co), 1);
+  checkCancel();
+  stage("Buscando fotos de contexto (" + role.context.slice(0, 3).join(", ") + ")", 0.12);
+  for (const term of role.context.slice(0, 3)) {
+    add(await safe("contexto", () => commonsSearch(`"${name}" ${term}`, co, 40)), 2);
+    checkCancel();
+  }
+  add(await openverseSearch(`${name} ${role.context[0]}`, co, 30), 2);
+  const ok = cands.filter(c => !(c.origW && c.origH) || (Math.min(c.origW, c.origH * 16 / 9) >= MIN_W && Math.min(c.origH, c.origW * 9 / 16) >= MIN_H));
+  log(`  ${cands.length} candidatas encontradas, ${ok.length} com resolução suficiente`);
+  return ok;
+}
+
+/* ============================================================ visão computacional (no navegador) */
+let MODELS_READY = null;
+function loadModels() {
+  if (!MODELS_READY) MODELS_READY = (async () => {
+    if (typeof faceapi === "undefined") throw new Error("A biblioteca de reconhecimento facial não carregou. Verifique a internet e recarregue a página.");
+    await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+  })().catch(e => { MODELS_READY = null; throw e; });
+  return MODELS_READY;
+}
+function loadImg(url, timeout = 45000) {
+  return new Promise((res, rej) => {
+    const im = new Image(); im.crossOrigin = "anonymous"; im.referrerPolicy = "no-referrer";
+    const t = setTimeout(() => { im.src = ""; rej(new Error("tempo esgotado")); }, timeout);
+    im.onload = () => { clearTimeout(t); res(im); };
+    im.onerror = () => { clearTimeout(t); rej(new Error("não carregou")); };
+    im.src = url;
+  });
+}
+async function loadImgRetry(url, tries = 3) {
+  let last;
+  for (let i = 0; i < tries; i++) { try { return await loadImg(url); } catch (e) { last = e; await sleep(4000 * (i + 1)); } }
+  throw last;
+}
+function grayOf(source, w, h) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(source, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000;
+  return g;
+}
+function lapVar(g, w, x0 = 0, y0 = 0, x1 = w, y1 = g.length / w) {
+  x0 = Math.max(1, x0 | 0); y0 = Math.max(1, y0 | 0); x1 = Math.min(w - 1, x1 | 0); y1 = Math.min(g.length / w - 1, y1 | 0);
+  let n = 0, s = 0, s2 = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = y * w + x, v = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+    s += v; s2 += v * v; n++;
+  }
+  return n ? s2 / n - (s / n) ** 2 : 0;
+}
+function faceSharp(canvas, b) {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+  c.getContext("2d").drawImage(canvas, b.x, b.y, b.width, b.height, 0, 0, 128, 128);
+  return lapVar(grayOf(c, 128, 128), 128);
+}
+function dhash(canvas) {
+  const g = grayOf(canvas, 9, 8); let bits = "";
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += g[y * 9 + x + 1] > g[y * 9 + x] ? "1" : "0";
+  return bits;
+}
+const hamming = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
+
+async function analyze(c) {
+  let img;
+  try { img = await loadImgRetry(c.analyzeUrl); } catch (e) { return { cand: c, error: "download: " + e.message }; }
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (!c.origW || !c.origH) { c.origW = w; c.origH = h; }
+  if (Math.min(c.origW, c.origH * 16 / 9) < MIN_W) return { cand: c, error: "resolução baixa p/ 16:9" };
+  const s = c.origW / w;
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  cv.getContext("2d").drawImage(img, 0, 0);
+  let dets;
+  try {
+    dets = await faceapi.detectAllFaces(cv, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5, maxResults: 30 }))
+      .withFaceLandmarks().withFaceDescriptors();
+  } catch (e) { return { cand: c, error: "análise: " + e.message }; }
+  const faces = dets.map(d => { const b = d.detection.box; return {
+      box: [b.x * s, b.y * s, b.width * s, b.height * s], score: d.detection.score,
+      desc: d.descriptor, sharp: faceSharp(cv, b), small: b.width < 20 }; })
+    .filter(f => !f.small).sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]).slice(0, 12);
+  const gw = Math.min(GRAY_W, w), gh = Math.round(h * gw / w);
+  const gray = grayOf(cv, gw, gh);
+  let mean = 0, clip = 0; for (const v of gray) { mean += v; if (v < 5 || v > 250) clip++; }
+  mean /= gray.length; clip /= gray.length;
+  return { cand: c, W: c.origW, H: c.origH, faces, gray, gw, gh, exposureOk: mean >= 35 && mean <= 225 && clip < 0.35, dhash: dhash(cv), error: null };
+}
+
+/* ============================================================ identidade */
+function buildRefs(analyses) {
+  let seed = null; const pool = [];
+  for (const a of analyses) {
+    if (a.error || !a.faces.length) continue;
+    if (a.cand.isReference && !seed) seed = a.faces[0].desc;
+    if (a.cand.phase === 1) a.faces.slice(0, 3).forEach(f => pool.push(f.desc));
+  }
+  if (!seed) {
+    if (pool.length < 3) return [];
+    let bestI = -1, bestC = 0;
+    pool.forEach((d, i) => { let c = 0; for (const e of pool) if (dist(d, e) < 0.5) c++; if (c > bestC) { bestC = c; bestI = i; } });
+    if (bestC < 4) return [];   // nenhum rosto se repete o bastante
+    seed = pool[bestI];
+  }
+  const refs = [seed];
+  pool.map(d => [dist(seed, d), d]).filter(([x]) => x > 0.02 && x < 0.45).sort((a, b) => a[0] - b[0])
+      .slice(0, 6).forEach(([, d]) => refs.push(d));
+  return refs;
+}
+function identDist(desc, refs) {
+  const ds = refs.map(r => dist(desc, r)).sort((a, b) => a - b);
+  return ds.length > 1 ? (ds[0] + ds[1]) / 2 : ds[0];
+}
+
+/* ============================================================ enquadramento 16:9 */
+function crop169(W, H, box, mode) {
+  const [fx, fy, fw, fh] = box, cx = fx + fw / 2, cy = fy + fh / 2;
+  const maxH = Math.min(H, W * 9 / 16);
+  const want = mode === "destaque" ? fh / 0.26 : fh / 0.13;   // destaque: plano médio; contexto: mais aberto
+  const ch = Math.min(maxH, Math.max(want, MIN_H)), cw = ch * 16 / 9;
+  let l = cx - cw / 2, t = cy - ch * 0.38;                     // espaço acima da cabeça
+  l = Math.max(0, Math.min(l, W - cw)); t = Math.max(0, Math.min(t, H - ch));
+  return [Math.round(l), Math.round(t), Math.round(cw), Math.round(ch)];
+}
+const centerOffset = (box, cr) => Math.abs((box[0] + box[2] / 2) - (cr[0] + cr[2] / 2)) / (cr[2] / 2);
+
+function classify(a, refs, q) {
+  if (a.error) return [null, a.error];
+  const faces = a.faces;
+  if (!faces.length) return [null, "nenhum rosto"];
+  let bi = 0, d = 0.4;
+  if (refs.length) {
+    let bd = 9; faces.forEach((f, i) => { const x = identDist(f.desc, refs); if (x < bd) { bd = x; bi = i; } });
+    if (bd > MATCH_DIST) return [null, "pessoa não reconhecida"];
+    d = bd;
+  }
+  const main = faces[bi], [mx, my, mw, mh] = main.box, area = mw * mh;
+  const competitors = cr => faces.filter((f, i) => {
+    if (i === bi) return false;
+    const cx = f.box[0] + f.box[2] / 2, cy = f.box[1] + f.box[3] / 2;
+    if (cx < cr[0] || cx > cr[0] + cr[2] || cy < cr[1] || cy > cr[1] + cr[3]) return false;
+    return f.box[2] * f.box[3] >= area / 1.6 && f.sharp >= main.sharp / 1.8;   // do mesmo tamanho e tão nítido quanto
+  });
+  let cr = crop169(a.W, a.H, main.box, "destaque");
+  if (cr[2] < MIN_W - 2 || cr[3] < MIN_H - 2) return [null, "resolução baixa p/ 16:9"];
+  let off = centerOffset(main.box, cr), ratio = mh / cr[3], mode = "destaque";
+  if (competitors(cr).length || off > q.maxOffset || ratio < 0.11) {
+    mode = "contexto"; cr = crop169(a.W, a.H, main.box, "contexto");
+    off = centerOffset(main.box, cr); ratio = mh / cr[3];
+    if (off > 0.75 || ratio < q.minCtxFace) return [null, "pessoa pequena/na borda"];
+  }
+  if (mx < cr[0] || mx + mw > cr[0] + cr[2] || my < cr[1] || my + mh > cr[1] + cr[3]) return [null, "rosto cortado no 16:9"];
+  if (!a.exposureOk) return [null, "exposição ruim"];
+  const ft = q.faceSharp * (mw / (a.W / ANALYZE_W) >= 60 ? 1 : 0.6);
+  if (main.sharp < ft) return [null, "rosto sem nitidez"];
+  const g = a.gw / a.W;
+  const imgSharp = lapVar(a.gray, a.gw, cr[0] * g, cr[1] * g, (cr[0] + cr[2]) * g, (cr[1] + cr[3]) * g);
+  if (imgSharp < q.imgSharp && main.sharp < q.faceSharp * 1.8) return [null, "imagem sem nitidez"];
+  const sim = 1 - d;
+  const score = 0.30 * Math.min(1, sim / 0.7) + 0.25 * (Math.min(1, main.sharp / 300) * 0.6 + Math.min(1, imgSharp / 200) * 0.4)
+              + 0.20 * Math.min(1, cr[2] / OUT_W) + 0.10 * main.score + 0.15 * (1 - Math.min(1, off)) + (a.cand.isReference ? 0.05 : 0);
+  return [{ mode, crop: cr, score, sim, faceSharp: main.sharp, imgSharp, offset: off, nFaces: faces.length }, null];
+}
+
+function select(analyses, refs, target, q) {
+  const passed = [], reasons = {};
+  for (const a of analyses) {
+    const [ev, why] = classify(a, refs, q);
+    if (ev) passed.push([a, ev]); else { const k = why.split(":")[0]; reasons[k] = (reasons[k] || 0) + 1; }
+  }
+  passed.sort((x, y) => (x[1].mode !== "destaque") - (y[1].mode !== "destaque") || y[1].score - x[1].score);
+  const chosen = [], hashes = [];
+  for (const [a, ev] of passed) {
+    if (hashes.some(h => hamming(h, a.dhash) <= 6)) { reasons["duplicada"] = (reasons["duplicada"] || 0) + 1; continue; }
+    hashes.push(a.dhash); chosen.push([a, ev]);
+  }
+  const dest = chosen.filter(x => x[1].mode === "destaque"), ctx = chosen.filter(x => x[1].mode === "contexto");
+  const nCtx = Math.min(ctx.length, Math.max(target - dest.length, Math.floor(target / 4)));
+  let picked = dest.slice(0, target - nCtx).concat(ctx.slice(0, nCtx));
+  if (picked.length < target) picked = picked.concat(dest.slice(target - nCtx).concat(ctx.slice(nCtx)).slice(0, target - picked.length));
+  return { picked, nd: dest.length, nc: ctx.length, reasons };
+}
+
+/* ============================================================ busca completa */
+async function runSearch(p) {
+  const role = ROLES[p.role];
+  stage("Carregando reconhecimento facial (só demora na primeira vez)", 0.01);
+  await loadModels();
+  checkCancel();
+  stage(`Identificando "${p.name}" (${role.label})`, 0.03);
+  let person = null;
+  try { person = await findPerson(p.name, role, p.complement); } catch (e) { log("  Wikidata indisponível: " + e.message); }
+  if (person) {
+    JOB.person = person; showPerson(person);
+    log(`  Encontrado: ${person.label} — ${person.description} (${person.qid})${person.orgConfirmed ? " ✓ time/partido confere" : ""}`);
+  } else log("  Pessoa não encontrada no Wikidata; seguindo só com buscas por nome (sem conferência facial garantida).");
+  checkCancel();
+  stage("Buscando fotos em bancos de imagens livres", 0.06);
+  const cands = (await gather(p, person, role)).slice(0, { 10: 120, 15: 150, 20: 180, 30: 240 }[p.count] || 160);
+  if (!cands.length) return { results: [], warning: "Nenhuma foto com licença livre e resolução suficiente foi encontrada." };
+
+  stage(`Analisando ${cands.length} fotos (rosto, identidade, nitidez, enquadramento)`, 0.15);
+  const analyses = []; let refs = [], q = QUALITY.normal, idx = 0, done = 0;
+  const BATCH = 16, CONC = 4;
+  while (idx < cands.length) {
+    checkCancel();
+    const batch = cands.slice(idx, idx + BATCH); idx += BATCH;
+    let k = 0;
+    await Promise.all(Array.from({ length: CONC }, async () => {
+      while (k < batch.length) { const c = batch[k++]; if (JOB.cancel) return; analyses.push(await analyze(c)); done++;
+        stage(null, 0.15 + 0.7 * done / cands.length); }
+    }));
+    refs = buildRefs(analyses);
+    const s = select(analyses, refs, p.count, q);
+    $("#found").textContent = `${s.picked.length} aprovadas até agora`;
+    log(`  ${done}/${cands.length} analisadas — ${s.nd} destaque, ${s.nc} contexto aprovadas`);
+    if (refs.length && s.nd >= p.count * 1.3 && s.nd + s.nc >= p.count * 1.6) { log("  Já há fotos boas de sobra; encerrando a varredura."); break; }
+  }
+  JOB.refs = refs;
+  let warning = null;
+  if (!refs.length) { warning = "Não deu para montar a referência facial desta pessoa: confira se as fotos são mesmo dela."; log("  Aviso: " + warning); }
+  let s = select(analyses, refs, p.count, q);
+  if (s.picked.length < MIN_RESULTS) { log(`  Só ${s.picked.length} no critério normal; aplicando critério relaxado (ainda HD).`); s = select(analyses, refs, p.count, QUALITY.relaxado); }
+  log("  Motivos de descarte: " + Object.entries(s.reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join(", "));
+
+  stage("Recortando em 16:9 em alta resolução", 0.88);
+  const results = []; let n = 0;
+  for (const [a, ev] of s.picked) {
+    checkCancel();
+    try { results.push(await renderPhoto(a, ev, p, ++n)); }
+    catch (e) { n--; log(`  falha ao recortar "${a.cand.title.slice(0, 50)}": ${e.message}`); }
+    stage(null, 0.88 + 0.12 * results.length / s.picked.length);
+  }
+  if (results.length < MIN_RESULTS) warning = `Encontrei ${results.length} fotos que passam nos critérios (mínimo desejado: ${MIN_RESULTS}). Tente o nome completo, adicionar o time/partido, ou desmarcar "somente uso comercial".`;
+  else if (results.length < p.count) warning = `Pedido: ${p.count}. Encontradas com qualidade: ${results.length}.`;
+  return { results, warning };
+}
+
+function fileStem(p, mode) {
+  const [, area] = AREAS[p.role] || AREAS.personalidade, g = groupName(p.complement);
+  return `${area}_${g ? slug(g) : "geral"}_${slug(p.name)}_${mode}`;
+}
+async function renderPhoto(a, ev, p, n) {
+  const c = a.cand;
+  let img, f;
+  try { img = await loadImgRetry(c.finalUrl, 2); f = img.naturalWidth / a.W; }
+  catch { img = await loadImgRetry(c.analyzeUrl, 2); f = img.naturalWidth / a.W; }
+  const [l, t, w, h] = ev.crop;
+  const ow = Math.round(Math.min(w * f, OUT_W)), oh = Math.round(ow * 9 / 16);
+  if (ow < MIN_W - 2) throw new Error("resolução final abaixo de HD");
+  const cv = document.createElement("canvas"); cv.width = ow; cv.height = oh;
+  const x = cv.getContext("2d"); x.imageSmoothingQuality = "high";
+  x.drawImage(img, l * f, t * f, w * f, h * f, 0, 0, ow, oh);
+  const blob = await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error("falha ao gerar JPG")), "image/jpeg", 0.93));
+  const file = `${fileStem(p, ev.mode)}_${String(n).padStart(2, "0")}.jpg`;
+  return { file, blob, url: URL.createObjectURL(blob), mode: ev.mode, width: ow, height: oh, nFaces: ev.nFaces,
+    sim: ev.sim, source: c.source, title: c.title, pageUrl: c.pageUrl, license: c.license, licenseUrl: c.licenseUrl,
+    author: c.author || c.credit || "", date: c.date || "", sourceId: c.id, isReference: !!c.isReference,
+    credit: `Foto: ${c.author || c.credit || "autor não informado"} / ${c.license} / ${c.source}` };
+}
+
+/* ============================================================ banco de imagens (pasta no seu computador) */
+const CAT_COLS = ["arquivo","pasta","nome","funcao","area","grupo","tipo","largura","altura","fonte","pagina_da_foto",
+  "licenca","url_licenca","autor","credito_sugerido","data_da_foto","titulo_original","wikidata","descricao_wikidata","id_fonte","salvo_em"];
+const BANK = { handle: null, ok: false, rows: [] };
+const FS_OK = typeof window.showDirectoryPicker === "function";
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open("buscador-fotos", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbGet(k) { try { const db = await idb(); return await new Promise(res => { const r = db.transaction("kv").objectStore("kv").get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); } catch { return null; } }
+async function idbSet(k, v) { try { const db = await idb(); await new Promise(res => { const tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = res; tx.onerror = res; }); } catch {} }
+
+function csvCell(v) { v = String(v ?? ""); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function parseCSV(text) {
+  text = text.replace(/^﻿/, ""); const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) { const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true; else if (ch === ";") { row.push(cell); cell = ""; }
+    else if (ch === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; } else cell += ch; }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const head = rows.shift() || [];
+  return rows.filter(r => r.length > 1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+}
+async function readText(dir, name) { try { const fh = await dir.getFileHandle(name); return await (await fh.getFile()).text(); } catch { return null; } }
+async function writeFile(dir, name, data) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(data); await w.close(); }
+
+async function bankInit() {
+  if (!FS_OK) { updateBankUI(); drawLib(); return; }
+  BANK.handle = await idbGet("bankDir");
+  if (BANK.handle) { try { BANK.ok = (await BANK.handle.queryPermission({ mode: "readwrite" })) === "granted"; } catch { BANK.ok = false; } }
+  updateBankUI();
+  if (BANK.ok) await loadCatalog(); else drawLib();
+}
+async function bankConnect() {
+  if (!FS_OK) { toast("Este navegador não permite gravar numa pasta. Use Chrome ou Edge — ou use \"Salvar no banco\", que baixa um ZIP já organizado."); return; }
+  try {
+    if (BANK.handle && !BANK.ok) {
+      BANK.ok = (await BANK.handle.requestPermission({ mode: "readwrite" })) === "granted";
+      if (BANK.ok) { updateBankUI(); await loadCatalog(); return; }
+    }
+    const h = await window.showDirectoryPicker({ id: "banco-fotos", mode: "readwrite" });
+    BANK.handle = h; BANK.ok = true; await idbSet("bankDir", h);
+    updateBankUI(); await loadCatalog();
+    toast(`Pasta "${h.name}" conectada como banco de imagens.`);
+  } catch (e) { if (e.name !== "AbortError") toast("Não foi possível usar essa pasta: " + e.message); }
+}
+function updateBankUI() {
+  const dot = $("#bankDot"), txt = $("#bankTxt"), btn = $("#bankBtn");
+  if (!FS_OK) { dot.className = "dot"; txt.textContent = "Banco: este navegador salva por ZIP (use Chrome/Edge para gravar direto na pasta)"; btn.hidden = true; return; }
+  if (BANK.handle && BANK.ok) { dot.className = "dot ok"; txt.textContent = `Banco de imagens: pasta "${BANK.handle.name}"`; btn.textContent = "Trocar pasta"; }
+  else if (BANK.handle) { dot.className = "dot"; txt.textContent = `Banco: pasta "${BANK.handle.name}" (clique para reativar)`; btn.textContent = "Reativar pasta"; }
+  else { dot.className = "dot"; txt.textContent = "Banco de imagens: nenhuma pasta conectada"; btn.textContent = "Escolher pasta do banco"; }
+}
+async function loadCatalog() {
+  BANK.rows = [];
+  if (BANK.ok) { const t = await readText(BANK.handle, "catalogo.csv"); if (t) BANK.rows = parseCSV(t); }
+  drawLib();
+}
+function catalogRows(p, picked, numbering) {
+  const [areaFolder] = AREAS[p.role] || AREAS.personalidade, g = groupName(p.complement);
+  const folder = [areaFolder].concat(g ? [safeFolder(g)] : []).concat([safeFolder(p.name)]);
+  return picked.map(r => ({
+    arquivo: `${fileStem(p, r.mode)}_${String(numbering()).padStart(3, "0")}.jpg`, pasta: folder.join("/"),
+    nome: p.name, funcao: ROLES[p.role].label, area: areaFolder, grupo: g, tipo: r.mode, largura: r.width, altura: r.height,
+    fonte: r.source, pagina_da_foto: r.pageUrl, licenca: r.license, url_licenca: r.licenseUrl, autor: r.author,
+    credito_sugerido: r.credit, data_da_foto: r.date, titulo_original: r.title, wikidata: JOB?.person?.qid || "",
+    descricao_wikidata: JOB?.person?.description || "", id_fonte: r.sourceId,
+    salvo_em: new Date().toLocaleString("sv-SE").slice(0, 16), _blob: r.blob, _folder: folder }));
+}
+async function saveToBank() {
+  const p = JOB.params, chosen = JOB.results.filter(r => selected.has(r.file));
+  if (!chosen.length) return;
+  if (!FS_OK || !BANK.ok) {
+    if (FS_OK) { toast("Primeiro escolha a pasta do banco de imagens (botão no topo)."); await bankConnect(); if (!BANK.ok) return; }
+    else return saveBankZip(p, chosen);
+  }
+  const known = new Set(BANK.rows.map(r => r.id_fonte + "|" + norm(r.nome)));
+  const fresh = chosen.filter(r => !known.has(r.sourceId + "|" + norm(p.name)));
+  const skipped = chosen.length - fresh.length;
+  // pasta da pessoa e próxima numeração
+  let dir = BANK.handle;
+  const [areaFolder] = AREAS[p.role] || AREAS.personalidade, g = groupName(p.complement);
+  for (const part of [areaFolder].concat(g ? [safeFolder(g)] : []).concat([safeFolder(p.name)])) dir = await dir.getDirectoryHandle(part, { create: true });
+  let next = 0;
+  for await (const [name] of dir.entries()) { const m = name.match(/_(\d{3,})\.jpg$/); if (m) next = Math.max(next, +m[1]); }
+  const rows = catalogRows(p, fresh, () => ++next);
+  for (const r of rows) await writeFile(dir, r.arquivo, r._blob);
+  if (rows.length) {
+    const old = (await readText(BANK.handle, "catalogo.csv")) || "﻿" + CAT_COLS.join(";") + "\r\n";
+    const add = rows.map(r => CAT_COLS.map(c => csvCell(r[c])).join(";")).join("\r\n") + "\r\n";
+    await writeFile(BANK.handle, "catalogo.csv", old.replace(/\r?\n?$/, "\r\n") + add);
+    const cred = (await readText(dir, "CREDITOS.txt")) || "";
+    await writeFile(dir, "CREDITOS.txt", cred + rows.map(r => `${r.arquivo}\n  ${r.credito_sugerido}\n  ${r.pagina_da_foto}\n\n`).join(""));
+  }
+  await loadCatalog();
+  toast(`✅ ${rows.length} foto(s) salvas em ${BANK.handle.name}/${rows[0]?.pasta || [areaFolder, g, p.name].filter(Boolean).join("/")}` + (skipped ? ` · ${skipped} já estavam no banco` : ""));
+}
+async function saveBankZip(p, chosen) {
+  let n = 0; const rows = catalogRows(p, chosen, () => ++n);
+  const z = new JSZip();
+  for (const r of rows) z.file(r._folder.join("/") + "/" + r.arquivo, r._blob);
+  z.file("catalogo_novas_linhas.csv", "﻿" + CAT_COLS.join(";") + "\r\n" + rows.map(r => CAT_COLS.map(c => csvCell(r[c])).join(";")).join("\r\n") + "\r\n");
+  downloadBlob(await z.generateAsync({ type: "blob" }), `banco_${slug(p.name)}.zip`);
+  toast("ZIP organizado em pastas baixado. Extraia dentro da pasta do seu banco de imagens.");
+}
+
+/* ============================================================ interface */
+let count = store.get("count", 15), results = [], selected = new Set(), filter = "all";
+function toast(msg, ms = 7000) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, ms); }
+function downloadBlob(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+function showPerson(p) {
+  const el = $("#person");
+  el.innerHTML = `<b>${esc(p.label)}</b> <span class="hint">— ${esc(p.description)}</span>
+    ${p.orgConfirmed ? '<span class="q">time/partido confere</span>' : ""}
+    &nbsp;<a class="hint" href="https://www.wikidata.org/wiki/${esc(p.qid)}" target="_blank" rel="noopener">${esc(p.qid)}</a>`;
+  el.hidden = false;
+}
+function init() {
+  const sel = $("#role");
+  for (const [id, r] of Object.entries(ROLES)) { const o = document.createElement("option"); o.value = id; o.textContent = r.label; sel.appendChild(o); }
+  sel.value = store.get("role", "jogador_futebol");
+  sel.onchange = () => { const r = ROLES[sel.value]; $("#compLabel").textContent = r.compLabel;
+    $("#sugs").innerHTML = r.sugs.map(v => `<option value="${esc(v)}">`).join(""); };
+  sel.onchange();
+  const seg = $("#count");
+  [10, 15, 20, 30].forEach(n => { const b = document.createElement("button"); b.type = "button"; b.textContent = n; if (n === count) b.className = "on";
+    b.onclick = () => { count = n; store.set("count", n); [...seg.children].forEach(x => x.classList.toggle("on", x === b)); }; seg.appendChild(b); });
+  $("#commercial").checked = store.get("commercial", true);
+  ["#name", "#complement"].forEach(s => $(s).addEventListener("keydown", e => { if (e.key === "Enter") start(); }));
+  if (typeof faceapi === "undefined" || typeof JSZip === "undefined") {
+    const e = $("#libErr"); e.hidden = false;
+    e.textContent = "As bibliotecas da ferramenta não carregaram. Confira a conexão com a internet e recarregue a página (F5).";
+  } else loadModels().catch(() => {});   // já vai baixando os modelos em segundo plano
+  bankInit();
+}
+
+async function start() {
+  const name = $("#name").value.trim();
+  if (name.length < 3) { $("#name").focus(); return; }
+  if (JOB && !JOB.finished) return;
+  const p = { role: $("#role").value, name, complement: $("#complement").value.trim(), count, commercial: $("#commercial").checked };
+  store.set("role", p.role); store.set("commercial", p.commercial);
+  results.forEach(r => URL.revokeObjectURL(r.url));
+  JOB = { params: p, cancel: false, finished: false, results: [], person: null };
+  results = []; selected.clear(); render();
+  $("#log").textContent = ""; $("#warn").hidden = true; $("#person").hidden = true; $("#toolbar").hidden = true;
+  $("#progress").hidden = false; $("#spin").hidden = false; $("#cancel").hidden = false; $("#barIn").style.width = "0"; $("#found").textContent = "";
+  $("#go").disabled = true;
+  const t0 = Date.now();
+  try {
+    const out = await runSearch(p);
+    JOB.results = results = out.results;
+    stage(`Concluído: ${results.length} fotos (${results.filter(r => r.mode === "destaque").length} destaque, ${results.filter(r => r.mode === "contexto").length} contexto) em ${Math.round((Date.now() - t0) / 1000)} s`, 1);
+    if (out.warning) { $("#warn").textContent = "⚠️ " + out.warning; $("#warn").hidden = false; }
+  } catch (e) {
+    if (e.message === "__cancel__") stage("Busca cancelada.", null);
+    else { stage("Erro: " + e.message, null); $("#warn").textContent = "⚠️ " + e.message; $("#warn").hidden = false; console.error(e); }
+  }
+  JOB.finished = true;
+  $("#spin").hidden = true; $("#cancel").hidden = true; $("#go").disabled = false; $("#found").textContent = "";
+  $("#toolbar").hidden = !results.length;
+  render();
+}
+
+function render() {
+  const g = $("#grid"); g.innerHTML = "";
+  const list = results.filter(r => filter === "all" || r.mode === filter);
+  $("#cAll").textContent = `(${results.length})`;
+  $("#cD").textContent = `(${results.filter(r => r.mode === "destaque").length})`;
+  $("#cC").textContent = `(${results.filter(r => r.mode === "contexto").length})`;
+  list.forEach(r => {
+    const i = results.indexOf(r) + 1, el = document.createElement("div");
+    el.className = "ph" + (selected.has(r.file) ? " sel" : "");
+    el.innerHTML = `
+      <div class="img" style="background-image:url('${r.url}')">
+        <div class="tick">${selected.has(r.file) ? "✓" : ""}</div>
+        <span class="badge ${r.mode}">${r.mode}${r.manual ? " · sua" : ""}</span><span class="num">#${i}</span>
+      </div>
+      <div class="meta">
+        <div class="l1"><span>${r.width}×${r.height} <span class="q">${r.width >= 1920 ? "Full HD" : "HD"}</span></span><span>${esc(r.license)}</span></div>
+        <div class="au fn" title="${esc(r.file)}">🗂 ${esc(r.file)}</div>
+        <div class="au" title="${esc(r.author)}">📷 ${esc(r.author || "autor não informado")}</div>
+        <div class="au" title="${esc(r.title)}">${esc(r.source)}${r.nFaces > 1 ? ` · ${r.nFaces} pessoas na foto` : ""}</div>
+      </div>
+      <div class="acts">
+        <button type="button" data-act="zoom">Ampliar</button>
+        <button type="button" data-act="dl">Baixar esta</button>
+        <a href="${esc(safeUrl(r.pageUrl))}" target="_blank" rel="noopener" data-act="src">Fonte</a>
+      </div>`;
+    el.onclick = e => {
+      const act = e.target.dataset.act;
+      if (act === "zoom") { e.stopPropagation(); $("#lbImg").src = r.url; $("#lbCap").textContent = `${r.title} — ${r.author || "autor não informado"} — ${r.license} — ${r.source}`; $("#lb").hidden = false; return; }
+      if (act === "dl") { e.stopPropagation(); downloadBlob(r.blob, r.file); return; }
+      if (act) { e.stopPropagation(); return; }
+      selected.has(r.file) ? selected.delete(r.file) : selected.add(r.file); render();
+    };
+    g.appendChild(el);
+  });
+  $("#dl").textContent = `Baixar ZIP (${selected.size})`; $("#dl").disabled = !selected.size;
+  $("#save").textContent = `Salvar no banco (${selected.size})`; $("#save").disabled = !selected.size;
+}
+
+function drawLib() {
+  const people = {};
+  for (const r of BANK.rows) {
+    const k = r.area + "|" + r.grupo + "|" + r.nome;
+    const d = people[k] ||= { area: r.area, grupo: r.grupo, nome: r.nome, funcao: r.funcao, total: 0, destaque: 0, contexto: 0, ultimo: "" };
+    d.total++; d[r.tipo] = (d[r.tipo] || 0) + 1; if (r.salvo_em > d.ultimo) d.ultimo = r.salvo_em;
+  }
+  const all = Object.values(people).sort((a, b) => (a.area + a.grupo + a.nome).localeCompare(b.area + b.grupo + b.nome, "pt"));
+  $("#libInfo").textContent = BANK.ok ? `${BANK.rows.length} fotos · ${all.length} pessoas` : "";
+  $("#libPath").textContent = BANK.ok ? `Pasta "${BANK.handle.name}" · planilha catalogo.csv (abre no Excel)` : "";
+  const f = norm($("#libFilter").value);
+  const rows = all.filter(p => !f || norm(`${p.nome} ${p.grupo} ${p.area} ${p.funcao}`).includes(f));
+  const T = $("#libTable");
+  if (!BANK.ok) { T.innerHTML = `<tr><td class="hint">${FS_OK ? "Conecte a pasta do banco (botão no topo) para ver e organizar suas fotos salvas." : "Neste navegador, “Salvar no banco” baixa um ZIP já organizado em pastas."}</td></tr>`; return; }
+  T.innerHTML = rows.length ? `<tr><th>Área</th><th>Time / partido</th><th>Nome</th><th>Função</th><th>Destaque</th><th>Contexto</th><th>Total</th><th>Último salvo</th></tr>` +
+    rows.map(p => `<tr class="pick" data-k="${esc(p.area + "|" + p.grupo + "|" + p.nome)}" title="Clique para buscar mais fotos desta pessoa"><td>${esc(p.area)}</td><td>${esc(p.grupo || "—")}</td><td><b>${esc(p.nome)}</b></td><td>${esc(p.funcao)}</td>
+      <td class="n">${p.destaque || 0}</td><td class="n">${p.contexto || 0}</td><td class="n">${p.total}</td><td>${esc(p.ultimo)}</td></tr>`).join("")
+    : `<tr><td class="hint">${BANK.rows.length ? "Nada encontrado no filtro." : "Ainda vazio. Selecione fotos e clique em “Salvar no banco”."}</td></tr>`;
+  T._people = people;
+}
+
+$("#libFilter").oninput = drawLib;
+$("#libTable").onclick = e => {
+  const tr = e.target.closest("tr.pick"); if (!tr) return;
+  const p = $("#libTable")._people[tr.dataset.k]; if (!p) return;
+  const id = Object.keys(ROLES).find(k => ROLES[k].label === p.funcao);
+  if (id) { $("#role").value = id; $("#role").onchange(); }
+  $("#name").value = p.nome; $("#complement").value = p.grupo || "";
+  window.scrollTo({ top: 0, behavior: "smooth" }); $("#name").focus();
+};
+$("#bankBtn").onclick = bankConnect;
+$("#lb").onclick = () => { $("#lb").hidden = true; $("#lbImg").removeAttribute("src"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#lb").onclick(); });
+$("#tabs").onclick = e => { const b = e.target.closest("button"); if (!b) return; filter = b.dataset.f;
+  [...$("#tabs").children].forEach(x => x.classList.toggle("on", x === b)); render(); };
+$("#selAll").onclick = () => { results.filter(r => filter === "all" || r.mode === filter).forEach(r => selected.add(r.file)); render(); };
+$("#selNone").onclick = () => { selected.clear(); render(); };
+$("#go").onclick = start;
+$("#cancel").onclick = () => { if (JOB) JOB.cancel = true; $("#stage").textContent = "Cancelando…"; };
+$("#dl").onclick = async () => {
+  const chosen = results.filter(r => selected.has(r.file)); if (!chosen.length) return;
+  $("#dl").disabled = true; $("#dl").textContent = "Preparando ZIP…";
+  const z = new JSZip();
+  chosen.forEach(r => z.file(r.file, r.blob));
+  z.file("CREDITOS.txt", "Créditos das fotos (a maioria das licenças exige citar o autor)\n\n" +
+    chosen.map(r => `${r.file}\n  ${r.credit}\n  ${r.pageUrl}\n`).join("\n"));
+  downloadBlob(await z.generateAsync({ type: "blob" }), `fotos_${slug(JOB.params.name)}_${chosen.length}.zip`);
+  render();
+};
+$("#save").onclick = async () => {
+  $("#save").disabled = true; $("#save").textContent = "Salvando…";
+  try { await saveToBank(); } catch (e) { toast("Erro ao salvar: " + e.message); console.error(e); }
+  render();
+};
+/* ============================================================ fotos adicionadas por você */
+function formParams() {
+  return { role: $("#role").value, name: $("#name").value.trim(), complement: $("#complement").value.trim(), count, commercial: $("#commercial").checked };
+}
+async function addManual(files) {
+  files = [...files].filter(f => f.type.startsWith("image/"));
+  if (!files.length) return;
+  const msg = $("#manualMsg");
+  if (JOB && !JOB.finished) { msg.textContent = "Espere a busca terminar para adicionar fotos."; return; }
+  if (!JOB || norm(JOB.params.name) !== norm($("#name").value)) {
+    const p = formParams();
+    if (p.name.length < 3) { msg.textContent = "Preencha primeiro a função, o nome e o time/partido da pessoa: é isso que dá nome aos arquivos."; $("#name").focus(); return; }
+    JOB = { params: p, cancel: false, finished: true, results: [], person: null, refs: [] };
+    results.forEach(r => URL.revokeObjectURL(r.url)); results = []; selected.clear();
+  }
+  msg.textContent = "Carregando reconhecimento facial…";
+  try { await loadModels(); } catch (e) { msg.textContent = e.message; return; }
+  const src = $("#manualSrc").value.trim(), report = [];
+  for (const f of files) {
+    msg.textContent = `Processando ${f.name || "imagem colada"}…`;
+    const url = URL.createObjectURL(f);
+    const c = { id: "manual:" + (f.name || "colada") + ":" + f.size + ":" + f.lastModified, source: src ? "Adicionada por você: " + src : "Adicionada por você",
+      origin: "manual", title: f.name || "imagem colada", pageUrl: /^https:\/\//.test(src) ? src : "", analyzeUrl: url, finalUrl: url,
+      origW: 0, origH: 0, license: "verificar (adicionada por você)", licenseUrl: "", author: "", credit: "", date: "", phase: 1 };
+    const a = await analyze(c);
+    let [ev, why] = classify(a, JOB.refs || [], QUALITY.relaxado);
+    if (!ev && why === "pessoa não reconhecida") [ev, why] = classify(a, [], QUALITY.relaxado);
+    if (!ev) { report.push(`✗ ${c.title}: ${why}`); URL.revokeObjectURL(url); continue; }
+    try {
+      const r = await renderPhoto(a, ev, JOB.params, results.length + 1);
+      r.manual = true; results.push(r); selected.add(r.file); report.push(`✓ ${c.title} → ${r.file}`);
+    } catch (e) { report.push(`✗ ${c.title}: ${e.message}`); }
+    URL.revokeObjectURL(url);
+  }
+  JOB.results = results;
+  $("#toolbar").hidden = !results.length;
+  render();
+  msg.textContent = report.join("   ·   ");
+}
+$("#manualFile").onchange = e => { addManual(e.target.files); e.target.value = ""; };
+const mz = $("#manual");
+["dragenter", "dragover"].forEach(t => mz.addEventListener(t, e => { e.preventDefault(); mz.classList.add("drag"); }));
+["dragleave", "drop"].forEach(t => mz.addEventListener(t, e => { e.preventDefault(); mz.classList.remove("drag"); }));
+mz.addEventListener("drop", e => addManual(e.dataTransfer.files));
+document.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addManual(fs); } });
+init();
+</script>
+</body>
+</html>

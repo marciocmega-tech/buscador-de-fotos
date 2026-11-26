@@ -1,0 +1,68 @@
+BUSCADOR DE FOTOS DE PERSONALIDADES
+===================================
+
+NÃO PRECISA INSTALAR NADA.
+
+1) Copie o arquivo "Buscador de Fotos.html" para onde quiser (ex.: Área de Trabalho).
+2) Dê dois cliques nele. Ele abre no navegador. Use Google Chrome ou Microsoft Edge.
+   Dica: clique com o botão direito > "Abrir com" > Chrome, e marque para abrir sempre com ele.
+3) Na primeira vez, ele baixa sozinho o reconhecimento facial (cerca de 12 MB, uma vez só).
+
+COMO BUSCAR
+- Função: Jogador(a) de futebol, Técnico, Político(a), etc.
+- Nome exato: ex. Nikolas Ferreira, Cássio, Matheus Pereira.
+- Time ou partido: ex. Cruzeiro, Sport Recife, PL. Isso evita trazer outra pessoa com o mesmo nome.
+- Quantidade: 10, 15, 20 ou 30. Depois clique em "Buscar fotos".
+
+A busca leva de 2 a 8 minutos. Ela:
+- confirma quem é a pessoa (Wikidata);
+- procura fotos com licença livre (Wikimedia Commons e Openverse);
+- confere pelo rosto que a pessoa é mesmo ela;
+- descarta fotos borradas, escuras ou pequenas;
+- separa DESTAQUE (ela é a principal) de CONTEXTO (com outras pessoas);
+- recorta tudo em 16:9 (1920x1080 quando possível, nunca menos que 1280x720).
+
+Clique nas fotos que quiser (borda verde = selecionada).
+
+BANCO DE IMAGENS (organização automática)
+1) Na primeira vez, clique em "Escolher pasta do banco" (canto superior direito).
+   Crie ou escolha uma pasta, ex.: Documentos\Banco de Imagens. Se quiser backup
+   automático, use uma pasta do Google Drive ou do OneDrive.
+2) Depois de cada busca, selecione as fotos e clique em "Salvar no banco".
+   A ferramenta cria sozinha:
+
+   Banco de Imagens\
+     catalogo.csv                    <- planilha (abre no Excel)
+     Futebol\Cruzeiro\Cassio\
+         futebol_cruzeiro_cassio_destaque_001.jpg
+         futebol_cruzeiro_cassio_contexto_002.jpg
+         CREDITOS.txt
+     Futebol\Sport Recife\...
+     Politica\PL\Nikolas Ferreira\
+         politica_pl_nikolas-ferreira_destaque_001.jpg
+
+   Padrão do nome: area_time-ou-partido_nome-da-pessoa_tipo_numero.jpg
+   A numeração continua a cada busca, então nada é sobrescrito.
+   Uma foto que você já salvou dessa pessoa é ignorada.
+
+3) Ao abrir a ferramenta outro dia, o navegador pode pedir para reativar a pasta:
+   clique em "Reativar pasta" e em "Permitir".
+
+O painel "Banco de imagens", no fim da página, mostra quantas fotos você tem de cada
+pessoa. Clique numa linha para buscar mais fotos daquela pessoa.
+
+"Baixar ZIP" baixa só as fotos selecionadas, com um arquivo de créditos.
+
+DIREITOS DE USO
+- Só entram fotos com licença livre (CC0, domínio público, CC BY, CC BY-SA).
+- Ficam de fora fotos que proíbem recorte (ND) e, com a caixinha marcada, as que
+  proíbem uso comercial (NC).
+- A maioria das licenças EXIGE CRÉDITO AO AUTOR. Copie o "credito_sugerido" da planilha
+  para a descrição do vídeo, ex.:
+  Foto: Bruno Spada/Câmara dos Deputados / CC BY 3.0 / Wikimedia Commons
+
+LIMITES
+- Jogadores ou políticos menos conhecidos podem ter menos de 10 fotos livres.
+  Nesse caso a ferramenta avisa, em vez de entregar fotos ruins.
+- Fotos do Instagram e de outras redes sociais não entram, porque lá não há licença livre.
+- Se você fizer muitas buscas seguidas, a Wikimedia pode pedir uma pausa de alguns minutos.
